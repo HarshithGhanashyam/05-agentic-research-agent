@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Research Agent</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; background:#0f1115; color:#e6e6e6;}
+  h1 { font-size: 1.4rem; }
+  textarea { width: 100%; height: 70px; font-size: 1rem; padding: 10px; border-radius: 8px; border: 1px solid #333; background:#1a1d24; color:#e6e6e6;}
+  button { margin-top: 10px; padding: 10px 18px; border: none; border-radius: 8px; background: #4f7cff; color: white; font-size: 1rem; cursor: pointer; }
+  button:disabled { opacity: 0.5; }
+  .step { background: #1a1d24; border: 1px solid #2a2e37; border-radius: 8px; padding: 12px; margin: 10px 0; }
+  .label { color: #8ab4ff; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+  .final { background: #142218; border: 1px solid #2b5133; border-radius: 8px; padding: 14px; white-space: pre-wrap; }
+  code { color: #ffb454; }
+</style>
+</head>
+<body>
+  <h1>🔎 Agentic Research Agent</h1>
+  <p>Ask a question. The agent will reason step by step (Thought → Action → Observation) using tools: calculator, Wikipedia, web search, URL fetch, notepad.</p>
+  <textarea id="goal" placeholder="e.g. Who is Ada Lovelace and calculate 12 * (7 + 3)"></textarea><br/>
+  <button id="runBtn" onclick="run()">Run Agent</button>
+  <div id="trace"></div>
+
+  <script>
+    async function run() {
+      const goal = document.getElementById('goal').value.trim();
+      if (!goal) return;
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true; btn.textContent = 'Running...';
+      document.getElementById('trace').innerHTML = '';
+      try {
+        const res = await fetch('/api/run', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({goal})
+        });
+        const data = await res.json();
+        const trace = document.getElementById('trace');
+        data.steps.forEach((s, i) => {
+          const div = document.createElement('div');
+          div.className = 'step';
+          div.innerHTML = `<div class="label">Step ${i+1} · Thought</div><div>${s.thought}</div>` +
+            (s.action ? `<div class="label" style="margin-top:8px;">Action</div><div><code>${s.action}("${s.action_input || ''}")</code></div>` : '') +
+            (s.observation ? `<div class="label" style="margin-top:8px;">Observation</div><div>${s.observation}</div>` : '');
+          trace.appendChild(div);
+        });
+        const finalDiv = document.createElement('div');
+        finalDiv.className = 'final';
+        finalDiv.textContent = data.final_answer;
+        trace.appendChild(finalDiv);
+      } catch (e) {
+        document.getElementById('trace').textContent = 'Error: ' + e;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Run Agent';
+      }
+    }
+  </script>
+</body>
+</html>
