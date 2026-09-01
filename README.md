@@ -1,38 +1,69 @@
 # 🔎 Agentic AI — Autonomous Multi-Tool Research Agent
 
-A ReAct-style (**Thought → Action → Observation**) research agent built with FastAPI,
-exposing a small toolset (calculator, Wikipedia lookup, web search, URL fetch, notepad)
-that it chains together to answer compound questions.
+> A ReAct-style (**Thought → Action → Observation**) autonomous research agent built with FastAPI, executing compound goals over a modular toolset with zero mandatory external API dependencies.
 
-## Why it's fully offline-safe
-The "brain" that decides which tool to call next is a transparent, deterministic
-goal-decomposition planner (`agent.plan_next_action`) rather than a hard dependency on
-an external LLM API. That means:
-- It runs and is fully testable with **zero network access or API keys**.
-- Every decision is inspectable — no black-box prompting.
-- Swapping in a real LLM (e.g. Claude) to choose actions is a one-function change:
-  replace `plan_next_action` with a call to `client.messages.create(...)` that asks
-  the model to pick the next tool given the trace so far.
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Architecture](https://img.shields.io/badge/Architecture-ReAct%20Loop-orange?style=flat)](#architecture--execution-flow)
+[![CI](https://github.com/HarshithGhanashyam/05-agentic-research-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/HarshithGhanashyam/05-agentic-research-agent/actions)
 
-Network-dependent tools (`web_search`, `wikipedia_summary`, `fetch_url`) degrade
-gracefully to an `UNAVAILABLE: ...` observation instead of crashing when there's no
-outbound internet — the agent still completes its reasoning loop and reports what it
-*would* have looked up.
+---
 
-## Features
-- Compound-goal decomposition: `"Who is Ada Lovelace and calculate 12*(7+3)"` is split
-  into subgoals and solved with the right tool per subgoal.
-- Safe AST-based calculator (no `eval`).
-- Full ReAct trace returned to the client (thought / action / action_input / observation
-  per step) plus a synthesized final answer.
-- Minimal dependency-free HTML/JS frontend served at `/`.
+## Architecture & Execution Flow
 
-## Run it
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant API as FastAPI Endpoint (/api/run)
+    participant Planner as ReAct Planner Engine
+    participant Tools as Tool Registry
+
+    Client->>API: POST /api/run { "goal": "Who is Ada Lovelace and calculate 12*(7+3)" }
+    API->>Planner: Initialize ReAct Execution Loop
+    loop Step Execution (Thought → Action → Observation)
+        Planner->>Planner: Decompose Compound Goal into Subgoals
+        Planner->>Tools: Dispatch Tool (e.g. calculator / wikipedia / search)
+        Tools-->>Planner: Return Observation & Output State
+    end
+    Planner-->>API: Synthesized Response + Execution Trace
+    API-->>Client: HTTP 200 OK (Trace History + Final Answer)
+```
+
+---
+
+## Key Features
+
+- **Compound-Goal Decomposition**: Automatically splits complex prompts (e.g. `"Who is Ada Lovelace and calculate 12*(7+3)"`) into logical subgoals solved sequentially.
+- **Offline-Safe Reasoning**: Core decision brain uses a transparent, deterministic goal-decomposition planner (`agent.plan_next_action`). Runs offline without network dependencies or API keys.
+- **Pluggable LLM Adapter**: Swapping in an LLM (e.g. Claude / OpenAI) requires changing a single function call in `plan_next_action`.
+- **Graceful Degradation**: Outbound network tools (`web_search`, `wikipedia_summary`, `fetch_url`) degrade cleanly to `UNAVAILABLE` observations without throwing uncaught runtime exceptions.
+- **AST-Based Safe Evaluation**: Calculator tool relies strictly on Python's `ast` parsing — zero unsafe `eval()` executions.
+- **Full Trace Transparency**: Returns explicit ReAct execution step arrays (thought / action / action_input / observation) alongside the final synthesized answer.
+
+---
+
+## API Reference
+
+| Endpoint | Method | Description |
+|---|:---:|---|
+| `/api/health` | `GET` | Service liveness check |
+| `/api/tools` | `GET` | List all registered agent tools |
+| `/api/run` | `POST` | Dispatch goal payload `{"goal": "..."}` |
+
+---
+
+## Quick Start
+
 ```bash
+# Install dependencies
 pip install -r requirements.txt
+
+# Start FastAPI server
 uvicorn main:app --reload --port 8000
 ```
-Open `http://localhost:8000` in a browser, or hit the API directly:
+
+Open `http://localhost:8000` to interact with the web interface, or call via CLI:
 
 ```bash
 curl -X POST http://localhost:8000/api/run \
@@ -40,22 +71,16 @@ curl -X POST http://localhost:8000/api/run \
   -d '{"goal": "Who is Alan Turing and calculate sqrt(144)"}'
 ```
 
-## API
-| Endpoint          | Method | Description                         |
-|-------------------|--------|--------------------------------------|
-| `/api/health`     | GET    | Liveness check                      |
-| `/api/tools`      | GET    | List available tools                |
-| `/api/run`        | POST   | Run the agent on a goal `{"goal": "..."}` |
+---
 
-## Project layout
-```
-main.py           FastAPI app + routes
-agent.py          ReAct loop + rule-based planner
-tools/tools.py    Tool implementations (calculator, wikipedia, search, fetch, notepad)
-static/index.html Minimal browser UI
-```
+## Project Structure
 
-## Tests performed
-- `/api/health`, `/api/tools`, `/api/run` (single-tool and multi-tool compound goals),
-  index page (HTTP 200), and 422 validation on an empty goal — all verified live against
-  a running uvicorn server with `curl`.
+```
+.
+├── main.py           # FastAPI application & REST routing
+├── agent.py          # ReAct reasoning loop & planner engine
+├── tools/
+│   └── tools.py      # Calculator, Wikipedia, web search, URL fetch, notepad
+└── static/
+    └── index.html    # Browser user interface
+```
